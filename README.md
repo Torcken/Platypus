@@ -38,6 +38,7 @@ Manual endpoint mode remains available.
 ./build/dev/platypus
 ./build/dev/platypus setup
 ./build/dev/platypus run --headless --yes --project /path/to/repo --endpoint http://127.0.0.1:8080 "Fix the failing test"
+./build/dev/platypus run --headless --yes --allow-shell --project /path/to/repo --endpoint http://127.0.0.1:8080 "Fix the failing test"
 ./build/dev/platypus run --managed-model ~/.local/share/platypus/models/ornith-1.0-9b-q4_k_m.gguf --profile profiles/ornith-1.0.toml "Fix the failing test"
 ./build/dev/platypus --profile profiles/ornith-1.0.toml
 ./build/dev/platypus --resume 1
@@ -54,15 +55,22 @@ sample cannot complete, setup reports that and still opens the session. It requi
 the `models` commands and `run` options directly for scripted or manual setup.
 
 An interactive terminal opens FTXUI; redirected input uses a line interface. Read/list/grep are
-read-only. Writes/edits and shell commands require explicit approval; `--yes` approves and logs
-all actions for that invocation. Commands have deadlines/output limits. Snapshots and append-only
-sessions live in `.platypus/`, independent of your Git history. `/undo` previews a restore.
-The shell is not a sandbox. Source-derived profiles still require real-model compatibility checks.
+read-only. Writes/edits require approval; `--yes` approves them and logs approved actions for that
+invocation. The model does not receive the `run` tool unless `--allow-shell` is supplied. With that
+option, shell commands still require approval unless `--yes` is also supplied. The shell is not a
+sandbox: it runs with your user privileges, and a prompt-injected or mistaken command can affect
+files and services outside the project. Snapshots and `/undo` cover the workspace only; they cannot
+reverse shell side effects elsewhere. Commands have deadlines/output limits. Snapshots and
+append-only sessions live in `.platypus/`, independent of your Git history. See
+[ADR-035](docs/decisions/ADR-035-explicit-shell-capability.md) for the authorization decision.
+Source-derived profiles still require real-model compatibility checks.
 Set `PLATYPUS_DEBUG_PREFIX=1` to log when the rendered system prefix changes between generations.
 Tasks use plan-first execution by default. Review the proposed steps, enter `y` to approve, `n` to
 reject, or `e: step one | step two` to edit them. Approved steps are saved to `PLAN.md`, executed
 sequentially, and marked complete after success; checks run after each step. Use `/direct <task>`
 or `--direct` for an explicit direct request. Headless planned runs require `--yes`.
+The loop guard stops the fourth exact repetition of a tool call with identical arguments; a model
+that changes irrelevant argument values can evade this guard.
 
 The interactive plan commands manage a validated, project-local `PLAN.md`: `/plan` shows it,
 `/milestone <title>` adds a milestone and captures a review baseline, `/task` adds a task,
@@ -110,7 +118,9 @@ Read `SESSION_PROMPT.md`, `CLAUDE.md`, `docs/ROADMAP.md`, then accepted ADRs in 
 [Installation](docs/INSTALLATION.md) documents the current Linux source installer and model setup.
 [Architecture](docs/ARCHITECTURE.md) explains the current modules.
 [Benchmark guide](bench/README.md) documents five verified task fixtures and edit experiments.
-[Development progress](docs/plans/phase-stabilization-progress.md) records the resumption milestone.
+[Current development progress](docs/plans/phase-4-progress.md) tracks distribution work; the
+[stabilization record](docs/plans/phase-stabilization-progress.md) documents the earlier resumption
+milestone.
 Real-model baselines, hardware installation, and sustained-use exit criteria remain unverified.
 
 ## Optional fuzzing

@@ -1,5 +1,6 @@
 // Bounded llama-server startup, readiness, restart, and shutdown.
 #include "server_manager.hpp"
+#include "util/curl.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -151,8 +152,7 @@ util::Result<std::shared_ptr<ServerProcess>> launch_server(const ServerConfig &c
 }
 
 bool health_request(const std::string &endpoint) {
-    static const bool curl_initialized = curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
-    if (!curl_initialized)
+    if (!util::ensure_curl_initialized().is_ok())
         return false;
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(), curl_easy_cleanup);
     if (!curl)

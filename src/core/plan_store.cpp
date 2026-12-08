@@ -1,5 +1,6 @@
 // Constrained Markdown plans keep task state reviewable without executing imported content.
 #include "plan_store.hpp"
+#include "../util/string_utils.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
@@ -19,11 +20,7 @@ constexpr std::size_t kMaxTasks = 1000;
 constexpr std::size_t kMaxTextBytes = 500;
 constexpr std::string_view kHeader = "# Platypus Plan";
 
-bool valid_text(const std::string &text) {
-    return !text.empty() && text.size() <= kMaxTextBytes &&
-           std::none_of(text.begin(), text.end(),
-                        [](unsigned char c) { return c < 0x20 || c == 0x7f; });
-}
+bool valid_text(const std::string &text) { return util::is_safe_text(text, kMaxTextBytes); }
 
 bool valid_task_id(const std::string &id) {
     if (!id.starts_with("TASK-") || id.size() < 9 || id.size() > 13)
@@ -32,14 +29,6 @@ bool valid_task_id(const std::string &id) {
         if (id[i] < '0' || id[i] > '9')
             return false;
     return true;
-}
-
-bool valid_snapshot_id(const std::string &id) {
-    return (id.size() == 40 || id.size() == 64) &&
-           std::all_of(id.begin(), id.end(), [](char character) {
-               return (character >= '0' && character <= '9') ||
-                      (character >= 'a' && character <= 'f');
-           });
 }
 
 util::Result<std::size_t> next_task_number(const ProjectPlan &plan) {
@@ -93,7 +82,8 @@ util::Result<ProjectPlan> PlanStore::parse(std::string_view markdown) try {
         }
         if (line.starts_with(baseline_prefix) && line.ends_with(" -->")) {
             auto id = line.substr(baseline_prefix.size(), line.size() - baseline_prefix.size() - 4);
-            if (plan.empty() || !plan.back().baseline_snapshot.empty() || !valid_snapshot_id(id))
+            if (plan.empty() || !plan.back().baseline_snapshot.empty() ||
+                !util::is_git_object_id(id))
                 return Return::fail("Invalid milestone review baseline");
             plan.back().baseline_snapshot = std::move(id);
             continue;
@@ -137,7 +127,7 @@ util::Result<std::string> PlanStore::render(const ProjectPlan &plan) try {
             return Return::fail("Invalid milestone title");
         output << "## Milestone: " << milestone.title << "\n";
         if (!milestone.baseline_snapshot.empty()) {
-            if (!valid_snapshot_id(milestone.baseline_snapshot))
+            if (!util::is_git_object_id(milestone.baseline_snapshot))
                 return Return::fail("Invalid milestone review baseline");
             output << "<!-- baseline: " << milestone.baseline_snapshot << " -->\n";
         }
@@ -273,7 +263,7 @@ util::Result<util::Void> PlanStore::add_milestone(std::string title) const try {
 util::Result<util::Void> PlanStore::set_milestone_baseline(std::size_t milestone_index,
                                                            const std::string &snapshot_id) const {
     using Return = util::Result<util::Void>;
-    if (!valid_snapshot_id(snapshot_id))
+    if (!util::is_git_object_id(snapshot_id))
         return Return::fail("Invalid milestone review baseline ID");
     auto plan = load();
     if (!plan.is_ok())

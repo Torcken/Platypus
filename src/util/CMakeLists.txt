@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(platypus_util)
 
 add_library(util STATIC
+    curl.cpp
     util.cpp
     ../safety/snapshot_store.cpp
     ../platform/process.cpp

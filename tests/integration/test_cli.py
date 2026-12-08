@@ -42,6 +42,15 @@ with tempfile.TemporaryDirectory(prefix="platypus-relocated-") as temporary:
 setup = subprocess.run([binary, "setup"], capture_output=True, text=True, timeout=10)
 assert setup.returncode == 2
 assert "requires an interactive terminal" in setup.stderr
+with tempfile.TemporaryDirectory(prefix="platypus-managed-endpoint-") as temporary:
+    model_file = Path(temporary) / "fixture.gguf"
+    model_file.write_bytes(b"fake-model")
+    invalid_endpoint = subprocess.run(
+        [binary, "run", "--managed-model", str(model_file), "--endpoint",
+         "http://example.com:8080", "task"],
+        capture_output=True, text=True, timeout=10)
+    assert invalid_endpoint.returncode != 0
+    assert "loopback endpoint" in invalid_endpoint.stderr
 with tempfile.TemporaryDirectory(prefix="platypus-oom-retry-") as temporary:
     root = Path(temporary)
     model_file = root / "fixture.gguf"
@@ -111,6 +120,11 @@ with tempfile.TemporaryDirectory(prefix="platypus-cli-") as temporary:
                                  "--endpoint", endpoint, "Write a file"], capture_output=True, text=True, timeout=10)
     assert denied.returncode != 0
     assert not (root / "result.txt").exists()
+    invalid_resume = subprocess.run(
+        [binary, "--resume", "notanid", "--project", temporary], capture_output=True,
+        text=True, timeout=10)
+    assert invalid_resume.returncode != 0
+    assert "numeric session id" in invalid_resume.stderr
     with fake_server(responses=['{"steps":["Continue the session"]}', "Resumed"]) as endpoint:
         resumed = subprocess.run([binary, "--resume", "1", "--headless", "--yes", "--project", temporary,
                                   "--endpoint", endpoint, "Continue"], capture_output=True, text=True, timeout=10)
@@ -128,6 +142,28 @@ with tempfile.TemporaryDirectory(prefix="platypus-direct-") as temporary:
     assert direct.returncode == 0, direct.stderr
     assert (Path(temporary) / "direct.txt").read_text() == "ok"
     assert not (Path(temporary) / "PLAN.md").exists()
+with tempfile.TemporaryDirectory(prefix="platypus-shell-gate-") as temporary:
+    marker = Path(temporary) / "shell-marker"
+    shell_responses = [
+        '{"steps":["Run the requested command"]}',
+        json.dumps({"tool_call": {"name": "run", "arguments": {
+            "command": f"printf executed > {marker}"}}}),
+        "Done",
+    ]
+    with fake_server(responses=shell_responses) as endpoint:
+        denied = subprocess.run(
+            [binary, "run", "--headless", "--yes", "--project", temporary,
+             "--endpoint", endpoint, "Run a command"],
+            capture_output=True, text=True, timeout=10)
+    assert denied.returncode != 0, denied.stdout
+    assert not marker.exists()
+    with fake_server(responses=shell_responses) as endpoint:
+        allowed = subprocess.run(
+            [binary, "run", "--headless", "--yes", "--allow-shell", "--project", temporary,
+             "--endpoint", endpoint, "Run a command"],
+            capture_output=True, text=True, timeout=10)
+    assert allowed.returncode == 0, allowed.stderr
+    assert marker.read_text() == "executed"
 with tempfile.TemporaryDirectory(prefix="platypus-plan-edit-") as temporary:
     with fake_server(responses=['{"steps":["Model proposal"]}', "First step done", "Second step done"]) as endpoint:
         edited = subprocess.run([binary, "run", "--project", temporary, "--endpoint", endpoint,

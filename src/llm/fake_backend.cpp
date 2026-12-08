@@ -90,7 +90,7 @@ FakeBackend::generate_chat(const std::vector<std::pair<std::string, std::string>
 
     std::vector<ChatChunk> chunks;
     chunks.push_back({response_text, true, "assistant"});
-    return chunks;
+    return util::Result<std::vector<ChatChunk>>::ok(std::move(chunks));
 }
 
 platypus::util::Result<platypus::util::Void>

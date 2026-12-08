@@ -2,11 +2,30 @@
 #define PLATYPUS_UTIL_STRING_HPP
 
 #include <algorithm>
+#include <cstddef>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace platypus::util {
+
+/// Accept non-empty bounded text without C0 control characters or DEL.
+inline bool is_safe_text(std::string_view text, std::size_t maximum_bytes) {
+    return !text.empty() && text.size() <= maximum_bytes &&
+           std::none_of(text.begin(), text.end(), [](unsigned char character) {
+               return character < 0x20 || character == 0x7f;
+           });
+}
+
+/// Accept a complete lowercase SHA-1 or SHA-256 Git object ID, never a revision expression.
+inline bool is_git_object_id(std::string_view id) {
+    return (id.size() == 40 || id.size() == 64) &&
+           std::all_of(id.begin(), id.end(), [](char character) {
+               return (character >= '0' && character <= '9') ||
+                      (character >= 'a' && character <= 'f');
+           });
+}
 
 class StringUtils {
   public:

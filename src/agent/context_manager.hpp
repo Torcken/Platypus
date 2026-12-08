@@ -78,6 +78,8 @@ class ContextManager {
      * @return A result indicating success and the summary string.
      */
     util::Result<std::string> generate_summary();
+    /// Bound failed summaries by preserving the stable system prefix and latest turns.
+    void compact_without_summary();
 
     std::shared_ptr<llm::LlmBackend> backend_;
     std::vector<std::pair<std::string, std::string>> history_;

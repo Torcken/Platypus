@@ -62,7 +62,36 @@ void ContextManager::update() {
             util::Logger::get_instance().error("ContextManager: Failed to generate summary: " +
                                                result.error());
         }
+        // generate_summary() intentionally leaves histories of four or fewer turns untouched;
+        // an empty response also leaves a longer history in place, so bound that failed attempt.
+        if (!result.is_ok() || history_.size() > 4)
+            compact_without_summary();
     }
+}
+
+void ContextManager::compact_without_summary() {
+    if (history_.size() <= max_history_)
+        return;
+
+    std::vector<std::pair<std::string, std::string>> retained;
+    const bool has_stable_prefix = history_.front().first == "system";
+    if (has_stable_prefix)
+        retained.push_back(history_.front());
+
+    // Keep the same recent window as successful compaction, so a broken summarizer
+    // cannot make resumed sessions grow forever or move the cached system prefix.
+    constexpr std::size_t kRecentMessages = 3;
+    const auto prefix_size = retained.size();
+    const auto maximum_retained = std::max(max_history_, prefix_size);
+    const auto recent_count =
+        std::min({kRecentMessages, maximum_retained - prefix_size, history_.size() - prefix_size});
+    const auto recent_start = history_.size() - recent_count;
+    retained.insert(retained.end(), history_.begin() + static_cast<std::ptrdiff_t>(recent_start),
+                    history_.end());
+    history_ = std::move(retained);
+    context_summary_ =
+        "Earlier conversation history was truncated because summarization failed; details may "
+        "be missing.";
 }
 
 std::vector<std::pair<std::string, std::string>> ContextManager::get_history() const {

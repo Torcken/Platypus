@@ -16,11 +16,14 @@
 #include "platform/model_download.hpp"
 #include "platform/process.hpp"
 #include "platform/server_manager.hpp"
+#include "util/curl.hpp"
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <sqlite3.h>
 #include <thread>
 #include <unistd.h>
 namespace fs = std::filesystem;
@@ -47,6 +50,29 @@ std::string read(const fs::path &p) {
     return {std::istreambuf_iterator<char>(in), {}};
 }
 } // namespace
+TEST_CASE("Concurrent HTTP clients share one synchronized libcurl initialization") {
+    constexpr std::size_t worker_count = 8;
+    std::atomic<std::size_t> ready{0};
+    std::atomic<std::size_t> failures{0};
+    std::atomic<bool> start{false};
+    std::vector<std::jthread> workers;
+    workers.reserve(worker_count);
+    for (std::size_t i = 0; i < worker_count; ++i) {
+        workers.emplace_back([&] {
+            ready.fetch_add(1, std::memory_order_release);
+            while (!start.load(std::memory_order_acquire))
+                std::this_thread::yield();
+            if (!util::ensure_curl_initialized().is_ok())
+                failures.fetch_add(1, std::memory_order_relaxed);
+        });
+    }
+    while (ready.load(std::memory_order_acquire) != worker_count)
+        std::this_thread::yield();
+    start.store(true, std::memory_order_release);
+    workers.clear();
+    REQUIRE(failures.load(std::memory_order_relaxed) == 0);
+}
+
 TEST_CASE("JSON formatter escapes quotes and newlines") {
     auto json = nlohmann::json::parse(llm::ChatFormatter::to_json({{"user", "\"quoted\"\nline"}}));
     REQUIRE(json[0]["content"] == "\"quoted\"\nline");
@@ -1055,6 +1081,31 @@ TEST_CASE("Sessions preserve exact text and resume after reconnect") {
     REQUIRE_FALSE(store.load("999999").is_ok());
 }
 
+TEST_CASE("Sessions bind ids as 64-bit integers") {
+    Workspace workspace;
+    {
+        session::Store initialized(workspace.root);
+    }
+
+    sqlite3 *database = nullptr;
+    const auto database_path = (workspace.root / ".platypus/sessions.db").string();
+    REQUIRE(sqlite3_open(database_path.c_str(), &database) == SQLITE_OK);
+    const auto inserted =
+        sqlite3_exec(database, "INSERT INTO sessions(id,title) VALUES(2147483648,'large id')",
+                     nullptr, nullptr, nullptr);
+    sqlite3_close(database);
+    REQUIRE(inserted == SQLITE_OK);
+
+    session::Store store(workspace.root);
+    constexpr std::string_view large_id = "2147483648";
+    REQUIRE(store.append(std::string(large_id), "user", "round-tripped").is_ok());
+    auto loaded = store.load(std::string(large_id));
+    REQUIRE(loaded.is_ok());
+    REQUIRE(loaded.value().second.size() == 1);
+    REQUIRE(loaded.value().second.front().second == "round-tripped");
+    REQUIRE_FALSE(store.append("not-a-number", "user", "invalid").is_ok());
+}
+
 TEST_CASE("Cancellation interrupts a running command and no background child survives") {
     Workspace workspace;
     std::stop_source stop;
@@ -1425,6 +1476,73 @@ TEST_CASE("Context manager owns reply reservations and never rewrites history du
     cancelled.request_stop();
     REQUIRE(manager.prepare(cancelled.get_token()).error() == "Cancelled");
     REQUIRE(manager.get_history() == history);
+}
+
+TEST_CASE("Context history falls back to deterministic compaction when summarization fails") {
+    struct FailingSummaryBackend : llm::FakeBackend {
+        bool summary_failed = false;
+        std::vector<std::pair<std::string, std::string>> generated_messages;
+
+        util::Result<std::vector<llm::ChatChunk>>
+        generate_chat(const std::vector<std::pair<std::string, std::string>> &messages, float,
+                      int) override {
+            if (!summary_failed) {
+                summary_failed = true;
+                return util::Result<std::vector<llm::ChatChunk>>::fail("injected summary failure");
+            }
+            generated_messages = messages;
+            return util::Result<std::vector<llm::ChatChunk>>::ok(
+                {{"Task continued after compaction", true, "assistant"}});
+        }
+    };
+
+    Workspace workspace;
+    auto sessions = std::make_shared<session::Store>(workspace.root);
+    auto session_id = sessions->create("Long session");
+    REQUIRE(session_id.is_ok());
+    REQUIRE(sessions->append(session_id.value(), "system", "Stable system instructions").is_ok());
+    for (int i = 0; i < 10; ++i) {
+        const auto request = "Earlier request " + std::to_string(i);
+        const auto response = "Earlier response " + std::to_string(i);
+        REQUIRE(sessions->append(session_id.value(), "user", request).is_ok());
+        REQUIRE(sessions->append(session_id.value(), "assistant", response).is_ok());
+    }
+
+    auto backend = std::make_shared<FailingSummaryBackend>();
+    auto registry = std::make_shared<core::ToolRegistry>(workspace.root);
+    core::register_default_tools(*registry);
+    core::ExecutionEngine engine(backend, registry, 5);
+    REQUIRE(engine.attach_session(sessions, session_id.value()).is_ok());
+
+    auto result = engine.run("Continue despite the unavailable summary");
+    REQUIRE(result.is_ok());
+    REQUIRE(result.value() == "Task continued after compaction");
+    REQUIRE(backend->summary_failed);
+    REQUIRE(backend->generated_messages.size() <= 6);
+    REQUIRE(backend->generated_messages.front() ==
+            std::pair<std::string, std::string>{"system", "Stable system instructions"});
+    REQUIRE(std::any_of(backend->generated_messages.begin(), backend->generated_messages.end(),
+                        [](const auto &message) {
+                            return message.second.find("summarization failed") != std::string::npos;
+                        }));
+    REQUIRE(backend->generated_messages.back().second ==
+            "Continue despite the unavailable summary");
+
+    struct EmptySummaryBackend : llm::FakeBackend {
+        util::Result<std::vector<llm::ChatChunk>>
+        generate_chat(const std::vector<std::pair<std::string, std::string>> &, float,
+                      int) override {
+            return util::Result<std::vector<llm::ChatChunk>>::ok({});
+        }
+    };
+    auto empty_backend = std::make_shared<EmptySummaryBackend>();
+    agent::ContextManager tiny_window(empty_backend, 1);
+    tiny_window.add_turn("system", "Fixed prefix");
+    for (int i = 0; i < 4; ++i)
+        tiny_window.add_turn("user", "Older request " + std::to_string(i));
+    tiny_window.update();
+    REQUIRE(tiny_window.get_history().size() == 1);
+    REQUIRE(tiny_window.get_history().front().second == "Fixed prefix");
 }
 
 TEST_CASE("Estimated context includes serialized observations and errors before generation") {

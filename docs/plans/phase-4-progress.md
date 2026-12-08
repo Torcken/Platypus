@@ -26,6 +26,22 @@ the build script now supplies that header without modifying the pinned checkout.
 of these corrections is pending. Locally, dev CTest passed 10/10, updater tests passed 9/9, shell
 syntax and Python compilation passed.
 
+## Application review remediation — 2026-12-08
+
+- [x] Separate model shell capability from `--yes`; add `--allow-shell`, default-deny registration,
+  CLI regressions, and user-facing workspace-only undo/shell-risk guidance (ADR-035).
+- [x] Untrack build outputs, binaries, scratch code, and local chat exports; add root ignore rules.
+  The chat exports were scanned for common API/bearer-token and private-key patterns (no matches),
+  and they contain local absolute paths. Git history was not rewritten.
+- [x] Extract strict CLI parsing and application orchestration; test invalid `--resume` IDs, step
+  limits, managed endpoint validation, and headless shell opt-in.
+- [x] Add deterministic context compaction when summary generation fails, centralize curl global
+  initialization, bind session IDs as 64-bit SQLite integers, and extract project-check retry state.
+- [x] Make `Result<T>` success construction explicit, consolidate bounded-text/object-ID validation,
+  simplify remote URL construction and loop-result branches, and reconcile current-phase docs.
+- [x] Verification: dev, ASan, and UBSan each passed 11/11 CTest tests; the benchmark suite passed
+  41 tests; release/updater tests passed 9 tests; `clang-format --dry-run --Werror` passed.
+
 
 - [x] Resolve Windows v1.0 support before platform work (ADR-025).
 - [x] Define catalog v1, validate pinned HF artifacts and SHA-256 values, and test deterministic

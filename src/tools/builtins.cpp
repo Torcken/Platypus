@@ -1,4 +1,4 @@
-// Six bounded tools share workspace resolution, approvals and durable snapshots.
+// Default filesystem/search tools share workspace resolution; shell execution is opt-in.
 // The registry converts exceptions and truncates output before the loop appends it to history.
 #include "edit_format.hpp"
 #include "platform/process.hpp"
@@ -249,9 +249,10 @@ void register_shell_tools(ToolRegistry &registry) {
              return {result.value().output, false, result.value().truncated};
          }});
 }
-void register_default_tools(ToolRegistry &registry) {
+void register_default_tools(ToolRegistry &registry, bool allow_shell) {
     register_filesystem_tools(registry);
     register_search_tools(registry);
-    register_shell_tools(registry);
+    if (allow_shell)
+        register_shell_tools(registry);
 }
 } // namespace platypus::tools

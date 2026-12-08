@@ -2,6 +2,7 @@
 // CURL owns connections; stop_token cancellation interrupts transfers via the progress callback.
 #include "llama_server_backend.hpp"
 #include "chat_formatter.hpp"
+#include "util/curl.hpp"
 #include <cstdlib>
 #include <curl/curl.h>
 #include <map>
@@ -10,17 +11,14 @@
 #include <stdexcept>
 namespace platypus::llm {
 namespace {
-struct CurlGlobal {
-    CurlGlobal() { curl_global_init(CURL_GLOBAL_DEFAULT); }
-    ~CurlGlobal() { curl_global_cleanup(); }
-};
 util::Result<std::string> request(const std::string &url, const std::string *payload,
                                   std::stop_token stop,
                                   const std::function<void(std::string_view)> &callback = {},
                                   const std::string &metadata = {}) {
-    static CurlGlobal initialized;
-    (void)initialized;
     using Return = util::Result<std::string>;
+    auto initialized = util::ensure_curl_initialized();
+    if (!initialized.is_ok())
+        return Return::fail(initialized.error());
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(), curl_easy_cleanup);
     if (!curl)
         return Return::fail("Cannot initialize HTTP client");

@@ -1,10 +1,9 @@
 #ifndef PLATYPUS_UTIL_RESULT_HPP
 #define PLATYPUS_UTIL_RESULT_HPP
 
-#include <functional>
-#include <iostream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <variant>
 
 namespace platypus::util {
@@ -19,7 +18,7 @@ struct Void {};
 template <typename T> class Result {
   public:
     // Constructor for success
-    Result(T value) : data_(std::move(value)) {}
+    explicit Result(T value) : data_(std::move(value)) {}
 
     // Constructor for failure (used by fail() static method)
     // Specialization for Error type to avoid ambiguity with T being Error
@@ -46,15 +45,6 @@ template <typename T> class Result {
             throw std::runtime_error("Called .error() on a successful Result.");
         }
         return std::get<Error>(data_).message;
-    }
-
-    // Helper to map a successful result
-    template <typename F> auto map(F &&func) const -> Result<decltype(func(std::declval<T>()))> {
-        if (is_ok()) {
-            return Result<decltype(func(std::declval<T>()))>(func(std::get<T>(data_)));
-        } else {
-            return Result<decltype(func(std::declval<T>()))>::fail(error());
-        }
     }
 
   private:

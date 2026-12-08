@@ -119,7 +119,8 @@ endif()
 add_subdirectory(src/util)
 add_subdirectory(src/llm)
 add_subdirectory(src/core)
-add_executable(platypus src/main.cpp src/tui/terminal.cpp)
+add_executable(platypus src/main.cpp src/app/cli_options.cpp src/app/application.cpp
+    src/tui/terminal.cpp)
 target_link_libraries(platypus PRIVATE core ftxui::component ftxui::dom ftxui::screen)
 target_compile_definitions(platypus PRIVATE
     PLATYPUS_VERSION="${PROJECT_VERSION}"
@@ -167,6 +168,10 @@ if(BUILD_TESTING)
         tests/fuzz/edit_format.cpp)
     target_link_libraries(regression_tests PRIVATE core Catch2::Catch2WithMain)
     add_test(NAME regression_tests COMMAND regression_tests)
+    add_executable(cli_options_test tests/unit/cli_options_test.cpp src/app/cli_options.cpp)
+    target_link_libraries(cli_options_test PRIVATE Catch2::Catch2WithMain)
+    target_include_directories(cli_options_test PRIVATE "${PROJECT_SOURCE_DIR}/src")
+    add_test(NAME cli_options_test COMMAND cli_options_test)
     add_test(NAME cli_integration COMMAND ${Python3_EXECUTABLE}
         ${PROJECT_SOURCE_DIR}/tests/integration/test_cli.py $<TARGET_FILE:platypus>)
     add_test(NAME server_backend_selection COMMAND ${Python3_EXECUTABLE}
@@ -174,7 +179,7 @@ if(BUILD_TESTING)
     add_test(NAME terminal_smoke COMMAND ${Python3_EXECUTABLE}
         ${PROJECT_SOURCE_DIR}/tests/integration/test_terminal.py $<TARGET_FILE:platypus>)
     set_tests_properties(context_manager_test execution_engine_test llm_layer_test test_tools
-        e2e_tests history_truncation_test regression_tests cli_integration server_backend_selection
+        e2e_tests history_truncation_test regression_tests cli_options_test cli_integration server_backend_selection
         terminal_smoke PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
 endif()
 if(PLATYPUS_BUILD_FUZZERS)

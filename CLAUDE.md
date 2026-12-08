@@ -11,10 +11,11 @@ canonical project specification. Do not treat deleted drafts or copied prompts a
 
 ## Current Status
 
-- **Current Phase:** Stabilization & Foundation
+- **Current Phase:** Phase 4 — Zero Configuration and Distribution (in progress)
 - **Progress:** The resumption milestone implements a working CLI/TUI, real HTTP inference,
-  approvals, durable snapshots/undo, sessions, and benchmark execution. Phase 0/1 exit criteria
-  and the full roadmap remain incomplete; see docs/plans/phase-stabilization-progress.md.
+  approvals, durable snapshots/undo, sessions, and benchmark execution. Phase 4 deliverables and
+  human acceptance remain incomplete; see `docs/plans/phase-4-progress.md` and the historical
+  `docs/plans/phase-stabilization-progress.md`.
 
 ---
 
@@ -179,6 +180,11 @@ not covered.
   `http.server`, `subprocess`, `statistics`, ...), in `bench/`.
 - **Platforms:** Linux x86_64 and macOS arm64. Windows is decided before phase 4. OS-specific code
   stays in `src/platform/`.
+
+The tree below is an architectural overview rather than a literal build-target map. In the current
+build, `src/main.cpp` delegates to `src/app/` and the TUI; `util` also compiles `safety/` and
+`platform/`, while `core` also compiles `tools/`, `agent/`, and `session/`. The root and three
+library `CMakeLists.txt` files are authoritative for source wiring.
 
 ```
 platypus/

@@ -1,5 +1,6 @@
 // Project checks use direct argv execution and explicit approval, never an implicit shell.
 #include "project_checks.hpp"
+#include "../util/string_utils.hpp"
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
@@ -19,15 +20,6 @@ constexpr std::size_t kMaxStringBytes = 4096;
 constexpr std::size_t kMaxConfigBytes = std::size_t{256} * 1024;
 constexpr std::size_t kMaxStoredResults = kMaxCheckCount * 3;
 constexpr std::size_t kMaxResultsBytes = std::size_t{512} * 1024;
-
-bool safe_text(const std::string &value, std::size_t max = kMaxStringBytes) {
-    if (value.empty() || value.size() > max)
-        return false;
-    for (unsigned char character : value)
-        if (character < 0x20 || character == 0x7f)
-            return false;
-    return true;
-}
 
 util::Result<std::vector<ProjectCheck>> configured_checks(const std::filesystem::path &path,
                                                           bool &override_configured) {
@@ -51,12 +43,13 @@ util::Result<std::vector<ProjectCheck>> configured_checks(const std::filesystem:
             auto name_node = table->get("name");
             auto name = name_node ? name_node->value<std::string>() : std::nullopt;
             auto argv = table->get_as<toml::array>("argv");
-            if (!name || !argv || !safe_text(*name) || argv->empty() || argv->size() > kMaxArgCount)
+            if (!name || !argv || !util::is_safe_text(*name, kMaxStringBytes) || argv->empty() ||
+                argv->size() > kMaxArgCount)
                 return Return::fail("Each check requires a name and a bounded argv array");
             ProjectCheck check{*name, {}};
             for (const auto &argument : *argv) {
                 auto value = argument.value<std::string>();
-                if (!value || !safe_text(*value))
+                if (!value || !util::is_safe_text(*value, kMaxStringBytes))
                     return Return::fail("Check argv items must be bounded, non-empty strings");
                 check.argv.push_back(*value);
             }
@@ -197,10 +190,11 @@ util::Result<ProjectCheckResult> ProjectChecks::run(const ProjectCheck &check,
                                                     const Confirmer &confirm,
                                                     std::stop_token stop) try {
     using Return = util::Result<ProjectCheckResult>;
-    if (!safe_text(check.name) || check.argv.empty() || check.argv.size() > kMaxArgCount)
+    if (!util::is_safe_text(check.name, kMaxStringBytes) || check.argv.empty() ||
+        check.argv.size() > kMaxArgCount)
         return Return::fail("Invalid project check");
     for (const auto &argument : check.argv)
-        if (!safe_text(argument))
+        if (!util::is_safe_text(argument, kMaxStringBytes))
             return Return::fail("Invalid project check argv");
     if (stop.stop_requested())
         return Return::fail("Cancelled");
@@ -229,8 +223,9 @@ ProjectChecks::store_results(const std::filesystem::path &project_root,
         return Return::fail("Too many project check results");
     nlohmann::json serialized = nlohmann::json::array();
     for (const auto &record : records) {
-        if (!safe_text(record.name) || (record.status != "passed" && record.status != "failed" &&
-                                        record.status != "declined" && record.status != "error"))
+        if (!util::is_safe_text(record.name, kMaxStringBytes) ||
+            (record.status != "passed" && record.status != "failed" &&
+             record.status != "declined" && record.status != "error"))
             return Return::fail("Invalid project check result");
         serialized.push_back({{"name", record.name},
                               {"status", record.status},
@@ -359,8 +354,9 @@ ProjectChecks::load_results(const std::filesystem::path &project_root) try {
             return Return::fail("Invalid project check result record");
         auto name = item["name"].get<std::string>();
         auto state_text = item["status"].get<std::string>();
-        if (!safe_text(name) || (state_text != "passed" && state_text != "failed" &&
-                                 state_text != "declined" && state_text != "error"))
+        if (!util::is_safe_text(name, kMaxStringBytes) ||
+            (state_text != "passed" && state_text != "failed" && state_text != "declined" &&
+             state_text != "error"))
             return Return::fail("Invalid project check result fields");
         ProjectCheckRecord record{std::move(name), std::move(state_text), 0, false};
         if (!item["exit_code"].is_null()) {

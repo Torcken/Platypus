@@ -1,11 +1,19 @@
 // Persistent session storage uses prepared statements so model text remains data.
 // SQLite owns transactional durability; errors cross the module boundary through Result.
 #include "store.hpp"
+#include <charconv>
+#include <cstdint>
 #include <sqlite3.h>
 #include <stdexcept>
 namespace platypus::session {
 namespace {
 using Statement = std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)>;
+bool parse_session_id(const std::string &text, std::int64_t &id) {
+    if (text.empty())
+        return false;
+    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), id);
+    return parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size() && id > 0;
+}
 Statement prepare(sqlite3 *database, const char *sql) {
     sqlite3_stmt *statement = nullptr;
     if (sqlite3_prepare_v2(database, sql, -1, &statement, nullptr) != SQLITE_OK)
@@ -70,9 +78,13 @@ util::Result<std::string> Store::create(const std::string &title) {
 util::Result<bool> Store::append(const std::string &id, const std::string &role,
                                  const std::string &content) {
     try {
+        std::int64_t numeric_id = 0;
+        if (!parse_session_id(id, numeric_id))
+            return util::Result<bool>::fail("Invalid session id: " + id);
         auto statement =
             prepare(database_, "INSERT INTO turns(session_id,role,content) VALUES(?,?,?)");
-        bind_text(statement.get(), 1, id);
+        if (sqlite3_bind_int64(statement.get(), 1, numeric_id) != SQLITE_OK)
+            throw std::runtime_error("Cannot bind SQLite session id");
         bind_text(statement.get(), 2, role);
         bind_text(statement.get(), 3, content);
         if (sqlite3_step(statement.get()) != SQLITE_DONE)
@@ -90,15 +102,20 @@ util::Result<std::pair<std::string, History>> Store::load(const std::string &id)
             auto statement = prepare(database_, "SELECT id FROM sessions ORDER BY id DESC LIMIT 1");
             if (sqlite3_step(statement.get()) != SQLITE_ROW)
                 return Return::fail("No saved session");
-            selected = text(statement.get(), 0);
+            selected = std::to_string(sqlite3_column_int64(statement.get(), 0));
         }
+        std::int64_t numeric_id = 0;
+        if (!parse_session_id(selected, numeric_id))
+            return Return::fail("Invalid session id: " + selected);
         auto exists = prepare(database_, "SELECT id FROM sessions WHERE id=?");
-        bind_text(exists.get(), 1, selected);
+        if (sqlite3_bind_int64(exists.get(), 1, numeric_id) != SQLITE_OK)
+            throw std::runtime_error("Cannot bind SQLite session id");
         if (sqlite3_step(exists.get()) != SQLITE_ROW)
             return Return::fail("Unknown session: " + selected);
         auto statement =
             prepare(database_, "SELECT role,content FROM turns WHERE session_id=? ORDER BY id");
-        bind_text(statement.get(), 1, selected);
+        if (sqlite3_bind_int64(statement.get(), 1, numeric_id) != SQLITE_OK)
+            throw std::runtime_error("Cannot bind SQLite session id");
         History history;
         int code;
         while ((code = sqlite3_step(statement.get())) == SQLITE_ROW)

@@ -1,4 +1,4 @@
-// Workspace-owned registry of the six canonical Tool definitions.
+// Workspace-owned registry of the canonical tools, with shell execution opt-in.
 // The execution engine dispatches here; Tool handles validation and bounded result text.
 #ifndef PLATYPUS_TOOLS_REGISTRY_HPP
 #define PLATYPUS_TOOLS_REGISTRY_HPP
@@ -82,7 +82,9 @@ class ToolRegistry {
 void register_filesystem_tools(ToolRegistry &registry);
 void register_search_tools(ToolRegistry &registry);
 void register_shell_tools(ToolRegistry &registry);
-void register_default_tools(ToolRegistry &registry);
+/// Register filesystem/search tools and optionally the shell tool.
+/// Shell access is opt-in because approval mode alone is not a sandbox or a privilege boundary.
+void register_default_tools(ToolRegistry &registry, bool allow_shell = false);
 
 } // namespace platypus::tools
 

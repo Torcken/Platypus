@@ -1,5 +1,6 @@
 // Resumable HTTPS transport and artifact verification.
 #include "model_download.hpp"
+#include "util/curl.hpp"
 
 #include <algorithm>
 #include <array>
@@ -43,11 +44,6 @@ bool valid_model(const ModelVariant &model) {
            std::all_of(model.sha256.begin(), model.sha256.end(), is_hex);
 }
 
-struct CurlGlobal {
-    CurlGlobal() { curl_global_init(CURL_GLOBAL_DEFAULT); }
-    ~CurlGlobal() { curl_global_cleanup(); }
-};
-
 struct TransferState {
     std::ofstream file;
     std::uint64_t received = 0;
@@ -61,8 +57,9 @@ struct TransferState {
 util::Result<std::uint64_t> curl_transfer(const std::string &url, const std::filesystem::path &path,
                                           std::uint64_t offset, std::uint64_t maximum,
                                           const DownloadProgress &progress, std::stop_token stop) {
-    static CurlGlobal global;
-    (void)global;
+    auto initialized = util::ensure_curl_initialized();
+    if (!initialized.is_ok())
+        return util::Result<std::uint64_t>::fail(initialized.error());
     TransferState state;
     state.received = offset;
     state.maximum = maximum;

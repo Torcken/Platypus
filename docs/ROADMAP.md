@@ -7,10 +7,11 @@ Each phase has an **exit criterion**. Criteria marked *(human)* need real models
 human measures them with the benchmark. Your job for those is the tooling and a written test
 protocol in the phase report.
 
-Status audited 2026-11-25: Phase 3's offline and fake-transport plan-to-review/import paths pass.
-Live provider behavior, clipboard availability, and phases 4–5 remain. No whole-phase human exit
-criterion is satisfied yet. Unchecked compound items can contain working components;
-the progress records identify their remaining requirements.
+Status audited 2026-12-08: the active branch is `phase-4`. Phase 3's offline and fake-transport
+plan-to-review/import paths pass. Live provider behavior, clipboard availability, Phase 4
+distribution acceptance, and Phase 5 remain. No whole-phase human exit criterion is satisfied yet.
+Unchecked compound items can contain working components; the progress records identify their
+remaining requirements.
 
 Phase 1 is split into sub-phases (1a–1d) because it does not fit in one session. Treat each
 sub-phase as a phase: its own plan, progress file, branch and report.
@@ -226,7 +227,9 @@ phase-0 baseline at the same model and tier, and two weeks of real use with no l
 - [x] Context status from profile budgets; native tokenizer counts and explicit fallback estimates.
 - [ ] Sustained interactive testing and real-model benchmarks.
 
-## Stabilization & Foundation (Current Phase)
+## Stabilization & Foundation — Resumption Milestone
+
+This records the earlier recovery milestone; Phase 4 is the active phase.
 - [x] Enhance CMake configuration (ctest, presets).
 - [x] Address safety contract (snapshots, diffs, `run_command` safety).
 - [x] Resolve CLI/Factory mismatch.

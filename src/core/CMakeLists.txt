@@ -12,6 +12,7 @@ add_library(core STATIC
     plan_commands.cpp
     review_store.cpp
     project_checks.cpp
+    project_check_runner.cpp
     execution_engine.cpp
     ../session/store.cpp
 )

@@ -2,6 +2,7 @@
 // Tools call write(); the CLI calls rollback() for an approved undo operation.
 #include "snapshot_store.hpp"
 #include "platform/process.hpp"
+#include "util/string_utils.hpp"
 #include <algorithm>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -9,18 +10,11 @@
 namespace platypus::safety {
 namespace fs = std::filesystem;
 namespace {
-/// Only complete object IDs are accepted; revision expressions and option-like strings are refused.
-bool valid_id(const SnapshotId &id) {
-    return (id.size() == 40 || id.size() == 64) && std::all_of(id.begin(), id.end(), [](char c) {
-               return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-           });
-}
-
 /// Check persisted mode data before any restore mutates the workspace.
 nlohmann::json load_modes(const fs::path &root, const SnapshotId &id) {
     auto directory = root / ".platypus/snapshot-modes";
     auto file = directory / (id + ".json");
-    if (!valid_id(id) || fs::is_symlink(directory) || fs::is_symlink(file) ||
+    if (!util::is_git_object_id(id) || fs::is_symlink(directory) || fs::is_symlink(file) ||
         !fs::is_regular_file(file))
         throw std::runtime_error("Unsafe or missing snapshot metadata");
     std::ifstream input(file);
@@ -51,7 +45,7 @@ nlohmann::json undo_stack(const fs::path &root) {
     std::ifstream input(file);
     auto result = nlohmann::json::parse(input);
     if (!result.is_array() || std::any_of(result.begin(), result.end(), [](const auto &id) {
-            return !id.is_string() || !valid_id(id.template get<std::string>());
+            return !id.is_string() || !util::is_git_object_id(id.template get<std::string>());
         }))
         throw std::runtime_error("Invalid undo stack");
     return result;
@@ -257,7 +251,7 @@ Result<std::vector<SnapshotId>> SnapshotStore::list() const try {
     std::vector<SnapshotId> ids;
     std::string id;
     while (std::getline(lines, id)) {
-        if (!valid_id(id))
+        if (!util::is_git_object_id(id))
             return Return::fail("Invalid snapshot object ID");
         auto file = root_ / ".platypus/snapshot-modes" / (id + ".json");
         if (fs::is_regular_file(fs::symlink_status(file)))
@@ -366,7 +360,7 @@ Result<std::string> SnapshotStore::write(const std::string &path, const std::str
 }
 Result<bool> SnapshotStore::restore(const SnapshotId &revision) {
     try {
-        if (!valid_id(revision))
+        if (!util::is_git_object_id(revision))
             return Result<bool>::fail("Invalid snapshot ID");
         auto available = list();
         if (!available.is_ok())

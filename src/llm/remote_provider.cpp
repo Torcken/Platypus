@@ -1,6 +1,7 @@
 // Implements cost-gated OpenAI-compatible and Anthropic Messages text requests.
 // This service is deliberately separate from the tool-execution backend.
 #include "remote_provider.hpp"
+#include "util/curl.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -13,16 +14,12 @@
 
 namespace platypus::llm {
 namespace {
-struct CurlGlobal {
-    CurlGlobal() { curl_global_init(CURL_GLOBAL_DEFAULT); }
-    ~CurlGlobal() { curl_global_cleanup(); }
-};
-
 util::Result<std::string> send_http(const std::string &url, const std::vector<std::string> &headers,
                                     const std::string &body, std::stop_token stop) {
     using Return = util::Result<std::string>;
-    static CurlGlobal curl_global;
-    (void)curl_global;
+    auto initialized = util::ensure_curl_initialized();
+    if (!initialized.is_ok())
+        return Return::fail(initialized.error());
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(), curl_easy_cleanup);
     if (!curl)
         return Return::fail("Cannot initialize remote HTTP client");
@@ -84,11 +81,9 @@ std::string request_url(const RemoteProviderConfig &config) {
         config.protocol == RemoteProtocol::openai_compatible ? "/chat/completions" : "/messages";
     if (base.ends_with(suffix))
         return base;
-    if (config.protocol == RemoteProtocol::openai_compatible && base.ends_with("/v1"))
+    if (base.ends_with("/v1"))
         return base + suffix;
-    if (config.protocol == RemoteProtocol::anthropic_messages && base.ends_with("/v1"))
-        return base + suffix;
-    return base + (config.protocol == RemoteProtocol::openai_compatible ? "/v1" : "/v1") + suffix;
+    return base + "/v1" + suffix;
 }
 
 bool valid_config(const RemoteProviderConfig &config) {
