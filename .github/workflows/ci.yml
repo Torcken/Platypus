@@ -54,7 +54,8 @@ jobs:
             PLATYPUS_BUILD_DIR="$RUNNER_TEMP/platypus-macos-build" \
             PLATYPUS_BUILD_JOBS=2 scripts/install-macos.sh
           "$prefix/bin/platypus" --version | grep -Fx '0.1.0'
-          grep -aF 'commit 2d8a325' "$prefix/bin/llama-server" >/dev/null
+          test "$(git -C "$RUNNER_TEMP/platypus-macos-build/_deps/llama.cpp" rev-parse HEAD)" = \
+            '2d8a32502909ca065c41c4cf5f2fb1c427c047fc'
           PLATYPUS_MODEL_CATALOG="$prefix/share/platypus/profiles/catalog.json" \
             "$prefix/bin/platypus" models list
       - name: Install and catalog smoke test
@@ -80,7 +81,8 @@ jobs:
             PLATYPUS_INSTALL_PREFIX="$RUNNER_TEMP/platypus-vulkan" \
             PLATYPUS_BUILD_DIR="$RUNNER_TEMP/platypus-vulkan-build" \
             PLATYPUS_BUILD_JOBS=2 scripts/build-llama-server.sh
-          grep -aF 'commit 2d8a325' "$RUNNER_TEMP/platypus-vulkan/bin/llama-server" >/dev/null
+          test "$(git -C "$RUNNER_TEMP/platypus-vulkan-build/_deps/llama.cpp" rev-parse HEAD)" = \
+            '2d8a32502909ca065c41c4cf5f2fb1c427c047fc'
   cuda:
     strategy:
       fail-fast: false
@@ -106,8 +108,8 @@ jobs:
                 PLATYPUS_INSTALL_PREFIX="/runner-temp/platypus-cuda-${PLATYPUS_CUDA_VERSION}" \
                 PLATYPUS_BUILD_DIR="/runner-temp/platypus-cuda-build-${PLATYPUS_CUDA_VERSION}" \
                 PLATYPUS_BUILD_JOBS=2 scripts/build-llama-server.sh
-              grep -aF "commit 2d8a325" \
-                "/runner-temp/platypus-cuda-${PLATYPUS_CUDA_VERSION}/bin/llama-server" >/dev/null
+              test "$(git -C "/runner-temp/platypus-cuda-build-${PLATYPUS_CUDA_VERSION}/_deps/llama.cpp" rev-parse HEAD)" = \
+                "2d8a32502909ca065c41c4cf5f2fb1c427c047fc"
             '
   pinned-server:
     runs-on: ubuntu-24.04
@@ -128,7 +130,8 @@ jobs:
             "$prefix/bin/platypus" models list)"
           printf '%s\n' "$models" | grep -F 'ornith-1.0-9b-q4_k_m'
           test "$(printf '%s\n' "$models" | wc -l)" -eq 5
-          grep -aF 'commit 2d8a325' "$prefix/bin/llama-server" >/dev/null
+          test "$(git -C "$RUNNER_TEMP/platypus-build/_deps/llama.cpp" rev-parse HEAD)" = \
+            '2d8a32502909ca065c41c4cf5f2fb1c427c047fc'
   fuzz:
     runs-on: ubuntu-24.04
     steps:
