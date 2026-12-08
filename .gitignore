@@ -1,6 +1,15 @@
 # Generated build and dependency outputs
 /build/
 /build_*/
+/platypus
+/e2e_tests
+/test_tools_bin
+/debug_*
+/*.o
+/chat*.json
+/last_chat.json
+/test_output.log
+/test_workspace_*/
 /bench/report.md
 /out/
 /.cache/
